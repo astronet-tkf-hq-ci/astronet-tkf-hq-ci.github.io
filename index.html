@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<title>Astro Net · TKF WiFi HQ</title>
+<meta name="claude:search" content="Private admin dashboard, powered by Astro Net, for free WiFi on two intercity buses. Shows each bus router online or offline, phones connected, trip and month data used, and lets the owner disconnect or block a phone, start a new trip and change speed and data limits. Indigo and red control-room style.">
+<style>
+:root{color-scheme:light;--bg:#f4f5f8;--card:#fff;--ink:#141932;--mut:#5d6480;--line:#e1e4ef;--ind:#04163e;--or:#ed7b32;--red:#d7262c;--ok:#1f9d55;--warn:#d98a00}
+:root,:root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,select,input{font:inherit}
+
+/* Astro Net: white, navy, orange, with a little life */
+body{background:#f5f6fb}
+
+.ciel{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.ciel i{position:absolute;width:3px;height:3px;border-radius:50%;background:#04163e;opacity:.12;animation:scint 3s ease-in-out infinite}
+.ciel i.o{background:#ed7b32;opacity:.35}
+@keyframes scint{0%,100%{transform:scale(1);opacity:.1}50%{transform:scale(1.8);opacity:.45}}
+header,main,.bas,.tabs,#msg{position:relative;z-index:1}
+header{background:rgba(255,255,255,.92);backdrop-filter:blur(6px)}
+.hd{display:flex;align-items:center;gap:14px}
+.sat{width:78px;animation:flotte 5s ease-in-out infinite;filter:drop-shadow(0 10px 12px rgba(4,22,62,.15))}
+@keyframes flotte{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-3deg)}}
+.wm{font-weight:900;font-style:italic;letter-spacing:.02em;font-size:15px}.wm b{color:#04163e}.wm i{color:#ed7b32}
+.bus,.card{border-radius:22px;box-shadow:0 10px 30px rgba(4,22,62,.07);animation:entre .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes entre{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.btn{position:relative;overflow:hidden;transition:transform .12s,box-shadow .2s,border-color .2s}
+.btn:active{transform:scale(.96)}
+.btn.p,#gate button,.maj button{background:linear-gradient(135deg,#ff9a52,#ed7b32)!important;border-color:#ed7b32;box-shadow:0 8px 20px rgba(237,123,50,.35)}
+.tabs button{transition:transform .18s cubic-bezier(.3,1.6,.5,1),border-color .2s,box-shadow .2s;position:relative;overflow:hidden}
+.tabs button[aria-selected=true]{transform:translateY(-2px)}
+.fig{transition:transform .2s}.fig:hover{transform:translateY(-2px)}
+.onde{position:absolute;border-radius:50%;background:rgba(255,255,255,.5);transform:scale(0);animation:onde .6s ease-out forwards;pointer-events:none}
+.btn:not(.p) .onde,.tabs .onde{background:rgba(237,123,50,.2)}
+@keyframes onde{to{transform:scale(4);opacity:0}}
+.eclat{position:fixed;pointer-events:none;z-index:200;width:12px;height:12px;animation:eclat .7s ease-out forwards}
+.eclat svg{width:100%;height:100%}
+@keyframes eclat{to{transform:translate(var(--dx),var(--dy)) rotate(160deg) scale(.2);opacity:0}}
+#gate img{animation:flotte 5s ease-in-out infinite}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.btn.mini{padding:3px 9px;font-size:11.5px;margin-left:6px;min-height:0;vertical-align:middle}
+</style>
+</head>
+<body class="locked">
+<div class="ciel" id="ciel"></div>
+<style>
+#gate{position:fixed;inset:0;z-index:100;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;color:#04163e}
+#gate .box{width:100%;max-width:340px;text-align:center}
+#gate img{width:150px}
+#gate h2{margin:14px 0 4px;font-size:26px}
+#gate p{margin:0 0 16px;color:#5d6480;font-size:15px}
+#gate input{width:100%;font-size:17px;letter-spacing:normal;text-align:left;text-align:center;padding:12px;border-radius:14px;border:2px solid #04163e;margin-bottom:10px;color:#141932;background:#fff}
+#gate button{width:100%;padding:14px;border:0;border-radius:14px;background:#ed7b32;color:#fff;font-weight:800;font-size:17px;cursor:pointer;min-height:48px}
+#gate .e{color:#d7262c;font-weight:700;min-height:1.4em;margin-top:8px;font-size:14px}
+#gate .gl{margin-top:12px;font-size:14px}#gate .gl a{color:#04163e;font-weight:700}
+#gate .pw2{margin-top:18px;font-size:13px;color:#5d6480}
+body.locked{overflow:hidden}
+#gate input::placeholder{letter-spacing:normal;font-size:17px}
+</style>
+<div id="gate"><div class="box">
+  <img data-logo alt="" alt="">
+  <h2>TKF WiFi <span style="color:#ed7b32">HQ</span></h2>
+  <p id="gTxt">Log in with your team account.</p>
+  <input id="gEmail" type="email" autocomplete="username" placeholder="Email" class="gi">
+  <input id="gPass" type="password" autocomplete="current-password" placeholder="Password" class="gi">
+  <button id="gBtn">Log in</button>
+  <div class="e" id="gErr"></div>
+  <div class="gl"><a href="#" id="gMode">First time? Create your account</a> · <a href="#" id="gForgot">Forgot password</a></div>
+  <div class="pw2">Powered by <b>ASTRO</b> <b style="color:#ed7b32">NET</b></div>
+</div></div>
+<style>
+header{background:#fff;color:#04163e;padding:18px 16px 22px;border-bottom:4px solid #ed7b32}
+header .w{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+header h1{margin:0;font-size:clamp(26px,5vw,38px);line-height:1.1}
+header p{margin:4px 0 0;color:#5d6480;font-size:14px}
+.qui{font-size:13px;color:#5d6480;width:100%;text-align:right}.qui a{color:#ed7b32;font-weight:800;margin-left:8px}
+.client{display:inline-block;font-size:12px;font-weight:800;color:#ed7b32;margin-bottom:6px}
+.pw{margin-top:10px;font-size:13px;display:flex;align-items:center;gap:8px;color:#5d6480}
+.pwl{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid #e1e4ef;border-radius:999px;padding:3px 10px 3px 4px;font-weight:900;font-style:italic;letter-spacing:.02em;font-size:14px}
+.pwl img{width:26px;height:auto}.pwl b{color:#04163e}.pwl i{color:#ed7b32}
+.maj{display:flex;align-items:center;gap:8px;font-size:14px;background:#f4f5f8;border:1px solid #e1e4ef;color:#04163e;border-radius:999px;padding:6px 12px}
+.maj i{width:9px;height:9px;border-radius:50%;background:#9aa0c9}
+.maj.live i{background:#4ade80;animation:p 1.6s infinite}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(74,222,128,.7)}100%{box-shadow:0 0 0 9px rgba(74,222,128,0)}}
+.maj button{background:#ed7b32;color:#fff;border:0;border-radius:999px;padding:4px 10px;font-weight:800;cursor:pointer;min-height:32px}
+#msg{max-width:1100px;margin:12px auto 0;padding:0 16px}
+.alerte{background:#fff4dd;border:1px solid var(--warn);border-radius:12px;padding:12px 14px;font-size:15px}
+.alerte.err{background:#fdecec;border-color:var(--red)}
+</style>
+<header><div class="w">
+  <div class="hd"><img class="sat" data-logo alt="" alt=""><div><div class="client">Client: TKF · Transport Kocrou &amp; Frères</div><h1>TKF WiFi <span style="color:#ed7b32">HQ</span></h1><p>car-1 and car-2 · Astro Net team access</p><div class="pw">Powered by <span class="wm"><b>ASTRO</b> <i>NET</i></span></div></div></div>
+  <div class="maj" id="maj"><i></i><span id="majTxt">Connecting…</span><button id="refresh">Refresh</button></div><div class="qui" id="qui"></div>
+</div></header>
+<div id="msg"></div>
+
+<style>
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.tabs{max-width:1100px;margin:14px auto 0;padding:0 16px;display:flex;gap:8px}
+.tabs button{flex:1;max-width:240px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:10px 14px;font-weight:800;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px}
+.tabs button i{width:10px;height:10px;border-radius:50%;background:#9aa0c9}
+.tabs button i.on{background:var(--ok)}
+.tabs button[aria-selected=true]{border-color:var(--or);color:#04163e;box-shadow:0 6px 16px rgba(237,123,50,.25)}
+.tabs button:focus-visible{outline:3px solid #f5a623;outline-offset:2px}
+.tl{position:relative;height:22px;border-radius:8px;background:#8b5cf6;overflow:hidden;margin-top:6px}
+.tl i{position:absolute;top:0;bottom:0;background:var(--ok)}
+.tlh{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:3px}
+.coupures{font-size:14px;margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+.coupures li{display:flex;justify-content:space-between;gap:8px;background:var(--bg);border-radius:10px;padding:7px 10px}
+.coupures li b{color:var(--red)}
+.cache{font-size:13px;color:var(--warn);font-weight:700}
+.voy{background:var(--bg);border-radius:12px;padding:9px 10px}
+.voy .vt{display:flex;justify-content:space-between;gap:8px;font-size:14px;flex-wrap:wrap}
+.voy .vt span:last-child{color:var(--mut);font-variant-numeric:tabular-nums}
+.voy .b{position:relative;height:8px;border-radius:4px;background:#e1e4ef;overflow:hidden;margin:6px 0 4px}
+.voy .b i{position:absolute;inset:0 auto 0 0;border-radius:4px}
+.voy small{font-size:13px;color:var(--mut)}
+.ctrl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.term label{font-size:12px;color:var(--mut);font-weight:700;display:block;margin-bottom:4px}
+.tl2{display:flex;gap:8px}
+.tl2 input{flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0f1330;color:#d8f5d0;font:15px ui-monospace,Menlo,monospace;min-height:44px}
+.out{margin-top:8px;background:#0f1330;color:#d8f5d0;border-radius:10px;padding:8px 10px}
+.out .oh{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#9aa3d0}
+.out code{color:#fff;font-size:13px;word-break:break-all}
+.out pre{margin:6px 0 0;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto}
+.cle{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-top:8px}
+.cle span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--c)}
+.bus{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.top h2{margin:0;font-size:24px}
+.etat{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:14px;padding:5px 11px;border-radius:999px}
+.etat i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.on{background:#e6f6ec;color:var(--ok)}.off{background:#eef0f6;color:var(--mut)}
+.garde{background:#fff1f1;color:var(--red);font-weight:800;font-size:13px;border-radius:10px;padding:8px 10px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fig{background:var(--bg);border-radius:12px;padding:10px}
+.fig span{display:block;font-size:12px;color:var(--mut);font-weight:700}
+.fig b{font-size:24px;font-variant-numeric:tabular-nums;line-height:1.2}
+.barre .t{display:flex;justify-content:space-between;font-size:13px;font-weight:700;gap:8px}
+.barre .t span:last-child{color:var(--mut);font-variant-numeric:tabular-nums}
+.barre .b{position:relative;height:12px;border-radius:6px;background:var(--bg);overflow:hidden;margin-top:5px}
+.barre .b i{position:absolute;inset:0 auto 0 0;border-radius:6px;transition:width .5s}
+.barre .b em{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.6}
+h3{margin:4px 0 0;font-size:15px}
+.liste{display:grid;gap:6px}
+.tel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--bg);border-radius:12px;padding:9px 10px}
+.tel b{font-family:ui-monospace,Menlo,monospace;font-size:14px;word-break:break-all}
+.tel small{display:block;color:var(--mut);font-size:13px}
+.act{display:flex;gap:6px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;font-weight:800;cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--ind)}
+.btn.r{color:var(--red)}
+.btn.p{background:var(--or);border-color:var(--or);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #f5a623;outline-offset:2px}
+.vide{color:var(--mut);font-size:14px;background:var(--bg);border-radius:12px;padding:12px;text-align:center}
+.reg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.reg label{font-size:12px;color:var(--mut);font-weight:700;display:block}
+.reg select,.reg input{width:100%;margin-top:4px;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;min-height:44px}
+.ligne{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.bloq{font-size:14px}
+@media(max-width:480px){.reg,.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<div class="tabs" role="tablist" id="tabs"></div>
+<main id="bus"></main>
+
+<style>
+.bas{max-width:1100px;margin:0 auto;padding:0 16px 40px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+.card h2{margin:0 0 10px;font-size:18px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mut);font-size:12px}
+.note{font-size:13px;color:var(--mut)}
+</style>
+<div class="bas">
+  <section class="card" id="equipe" style="display:none"><h2>Team</h2><div id="mlist"></div>
+    <div class="reg" style="margin-top:10px">
+      <div><label for="mEmail">Email</label><input id="mEmail" type="email" placeholder="name@email.com"></div>
+      <div><label for="mNom">Name</label><input id="mNom" placeholder="Name"></div>
+      <div><label for="mRole">Access</label><select id="mRole"><option value="stagiaire">Trainee</option><option value="admin">Admin (full)</option></select></div>
+    </div>
+    <div class="ligne"><span class="note">They then open this page, tap "Create your account" and use this email.</span><button class="btn p" id="mAdd">Add person</button></div>
+  </section>
+  <section class="card"><h2>Recent commands</h2><div id="cmds" class="vide">Loading…</div>
+  <p class="note">Commands reach the bus within 30 seconds. Settings within 1 minute. An offline bus picks them up when it's back (commands expire after 1 hour). Past 85 GB in a month, a bus goes to safe mode.</p></section>
+</div>
+
+<script>
+{
+  const LOGO="data:image/png;base64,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"; document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGO);
+  const CARS=["car-1","car-2"];
+  const SPEEDS=["10M/10M","15M/15M","20M/20M","25M/25M","30M/30M","50M/50M"];
+  const AFTER=["128k/128k","256k/256k","512k/512k","1M/1M"];
+  const $=i=>document.getElementById(i);
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const lbl=s=>{ const v=String(s).split("/")[0]; return v.endsWith("M")? v.slice(0,-1)+" Mbps" : v.slice(0,-1)+" kbps"; };
+  const MACRE=/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/;
+  const SB=supabase.createClient("https://wcfvibejsvzkddeperqy.supabase.co","sb_publishable_sJLp0KgaeSCpzx-_J0M2Iw_iaO49Yu_");
+  let data=null, busy=false, cacheTime=null, lastOk=null, unlocked=false, role=null, moi=null, creer=false;
+  let tab="car-1"; try{ tab=localStorage.getItem("hq-tab")||"car-1"; }catch(e){}
+  const isOn=c=>c&&c.vu&&(Date.now()-new Date(c.vu))<150000;
+  const hm=t=>new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  const dur=ms=>{const m=Math.round(ms/60000); return m<60? m+" min" : Math.floor(m/60)+" h "+String(m%60).padStart(2,"0");};
+  async function rpc(fn,args){ const {data:d,error}=await SB.rpc(fn,args||{}); if(error) throw new Error(error.message); return d; }
+  function ouvrir(){ unlocked=true; const g=document.getElementById("gate"); if(g) g.style.display="none"; document.body.classList.remove("locked"); }
+  function fermer(t){ unlocked=false; const g=document.getElementById("gate"); g.style.display="flex"; document.body.classList.add("locked"); if(t) document.getElementById("gErr").textContent=t; }
+  async function apresLogin(){
+    moi=await rpc("hq_moi"); role=moi&&moi.role;
+    if(!role){ await SB.auth.signOut(); fermer("This email isn't on the Astro Net team yet. Ask Bakary to add you."); return; }
+    $("qui").innerHTML=esc(moi.nom||moi.email)+" · "+(role==="admin"?"Admin":"Trainee")+'<a href="#" id="logout">Log out</a>';
+    $("logout").onclick=async e=>{ e.preventDefault(); await SB.auth.signOut(); try{localStorage.removeItem("hq-data")}catch(_){} location.reload(); };
+    ouvrir(); charger();
+  }
+  async function gateGo(){
+    const em=$("gEmail").value.trim(), pw=$("gPass").value, err=$("gErr"); err.textContent="";
+    if(!em||!pw){ err.textContent="Enter your email and password."; return; }
+    $("gBtn").disabled=true;
+    try{
+      if(creer){
+        if(pw.length<8){ err.textContent="Password: at least 8 characters."; return; }
+        const {data:d,error}=await SB.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.href.split("#")[0]}});
+        if(error) throw error;
+        if(!d.session){ $("gTxt").textContent="Check your email and tap the confirmation link, then come back and log in."; creer=false; $("gBtn").textContent="Log in"; return; }
+      } else {
+        const {error}=await SB.auth.signInWithPassword({email:em,password:pw}); if(error) throw error;
+      }
+      await apresLogin();
+    }catch(e){ err.textContent=/invalid login/i.test(e.message)?"Wrong email or password.":e.message; }
+    finally{ $("gBtn").disabled=false; }
+  }
+  { const c=document.getElementById("ciel"); for(let i=0;i<34;i++){ const d=document.createElement("i"); if(i%5===0) d.className="o"; d.style.left=Math.random()*100+"%"; d.style.top=Math.random()*100+"%"; d.style.animationDelay=(Math.random()*3)+"s"; c.appendChild(d);} }
+  const etoile=c=>`<svg viewBox="0 0 24 24"><path fill="${c}" d="M12 0c.8 6 3.2 9.6 12 12-8.8 2.4-11.2 6-12 12-.8-6-3.2-9.6-12-12C8.8 9.6 11.2 6 12 0z"/></svg>`;
+  function gerbe(x,y,n){ for(let i=0;i<n;i++){ const e=document.createElement("div"); e.className="eclat"; const a=Math.random()*Math.PI*2, d=36+Math.random()*44;
+    e.style.left=(x-6)+"px"; e.style.top=(y-6)+"px"; e.style.setProperty("--dx",Math.cos(a)*d+"px"); e.style.setProperty("--dy",Math.sin(a)*d+"px");
+    e.innerHTML=etoile(i%2?"#ed7b32":"#04163e"); document.body.appendChild(e); setTimeout(()=>e.remove(),700);} }
+  document.addEventListener("pointerdown",ev=>{ const b=ev.target.closest(".btn,.tabs button,#gate button,.maj button"); if(!b||b.disabled) return;
+    const r=b.getBoundingClientRect(), t=Math.max(r.width,r.height), o=document.createElement("span"); o.className="onde"; o.style.width=o.style.height=t+"px";
+    o.style.left=(ev.clientX-r.left-t/2)+"px"; o.style.top=(ev.clientY-r.top-t/2)+"px"; b.appendChild(o); setTimeout(()=>o.remove(),600);
+    if(b.matches(".btn.p,#gate button,.tabs button,.maj button")) gerbe(ev.clientX,ev.clientY,7); });
+  document.getElementById("gBtn").onclick=gateGo;
+  document.getElementById("gate").addEventListener("keydown",e=>{ if(e.key==="Enter") gateGo(); });
+  document.getElementById("gMode").onclick=e=>{ e.preventDefault(); creer=!creer; $("gBtn").textContent=creer?"Create account":"Log in"; $("gTxt").textContent=creer?"Use the email Bakary added. Choose a password (8+ characters).":"Log in with your team account."; e.target.textContent=creer?"I already have an account":"First time? Create your account"; };
+  document.getElementById("gForgot").onclick=async e=>{ e.preventDefault(); const em=$("gEmail").value.trim(); if(!em){ $("gErr").textContent="Type your email first."; return; }
+    const {error}=await SB.auth.resetPasswordForEmail(em,{redirectTo:location.href.split("#")[0]}); $("gErr").textContent=error?error.message:"Check your email for a reset link."; };
+  try{ const c=JSON.parse(localStorage.getItem("hq-data")||"null"); if(c){ data=c.d; cacheTime=c.t; } }catch(e){}
+  const CAUSE={signal:["No signal","Router was on, but no internet (Starlink blocked or no signal)"],courant:["Router off","No power, or the router restarted"],inconnu:["Down",""]};
+  function histoire(nom){
+    const now=Date.now(), d1=now-86400000, d7=now-7*86400000;
+    const all=(data.hist||[]).filter(h=>h.r===nom).map(h=>({a:+new Date(h.a),b:+new Date(h.b)+30000,c:h.c}));
+    const gaps=[]; for(let i=1;i<all.length;i++){ const g=all[i].a-all[i-1].b; if(g>120000) gaps.push({a:all[i-1].b,b:all[i].a,c:all[i].c||"inconnu"}); }
+    if(all.length && now-all[all.length-1].b>150000) gaps.push({a:all[all.length-1].b,b:null,c:"maintenant"});
+    // 24 h bar
+    const seg=all.filter(x=>x.b>d1).map(x=>[Math.max(d1,x.a),Math.min(now,x.b)]);
+    let onMs=0; const bars=seg.map(([a,b])=>{onMs+=Math.max(0,b-a); return `<i style="left:${(a-d1)/864000}%;width:${Math.max(.3,(b-a)/864000)}%"></i>`;}).join("");
+    const gbars=gaps.filter(g=>(g.b||now)>d1&&(g.c==="signal"||g.c==="courant")).map(g=>{const a=Math.max(d1,g.a),b=g.b||now;return `<i style="left:${(a-d1)/864000}%;width:${Math.max(.3,(b-a)/864000)}%;background:${g.c==="signal"?"var(--red)":"#f08a24"}"></i>`;}).join("");
+    const pct=seg.length? Math.round(onMs/(now-Math.max(d1,seg[0][0]))*100) : 0;
+    // 7-day summary
+    const g7=gaps.filter(g=>(g.b||now)>d7);
+    const sum=k=>{const l=g7.filter(g=>g.c===k); return [l.length,l.reduce((t,g)=>t+((g.b||now)-Math.max(d7,g.a)),0)];};
+    const [ns,ms]=sum("signal"), [nc,mc]=sum("courant");
+    const list=gaps.filter(g=>(g.b||now)>d7).slice(-8).reverse().map(g=>{
+      const day=new Date(g.a).toDateString()===new Date().toDateString()?"":new Date(g.a).toLocaleDateString([], {weekday:"short"})+" ";
+      const lab=g.c==="maintenant"?["Offline now","cause shows when it's back"]:CAUSE[g.c]||CAUSE.inconnu;
+      return `<li><span><b style="color:${g.c==="courant"?"#f08a24":"var(--red)"}">${lab[0]}</b> · ${day}${hm(g.a)}${g.b?" to "+hm(g.b):""}</span><b>${dur((g.b||now)-g.a)}</b></li>`;}).join("");
+    return `<div class="barre"><div class="t"><span>Internet, last 24 hours</span><span>${seg.length? pct+"% online":"no data yet"}</span></div>
+      <div class="tl">${bars}${gbars}</div><div class="tlh"><span>24 h ago</span><span>12 h ago</span><span>now</span></div>
+      <div class="figs" style="margin-top:10px">
+        <div class="fig"><span>No signal · 7 days</span><b style="color:${ns?"var(--red)":"inherit"}">${ns}</b><span>${ns?dur(ms)+" total":"none"}</span></div>
+        <div class="fig"><span>Router off · 7 days</span><b style="color:${nc?"#f08a24":"inherit"}">${nc}</b><span>${nc?dur(mc)+" total":"none"}</span></div>
+        <div class="fig"><span>Last check-in</span><b style="font-size:17px">${esc(ago((data.cars||[]).find(x=>x.nom===nom)?.vu))}</b></div>
+      </div>
+      ${list?`<ul class="coupures">${list}</ul>`:all.length?`<p class="note" style="margin:6px 0 0">No outages in the last 7 days.</p>`:""}
+      <div class="cle"><span style="--c:var(--ok)">Internet working</span><span style="--c:var(--red)">No signal</span><span style="--c:#f08a24">Router off</span><span style="--c:#8b5cf6">No data yet</span></div></div>`;
+  }
+  function voyages(nom){
+    const l=(data.voy||[]).filter(v=>v.r===nom);
+    if(!l.length) return `<h3>Trip history</h3><div class="vide">The first trip shows here once the bus has run a while.</div>`;
+    const done=l.slice(1).filter(v=>v.mo>0);
+    const avg=a=>a.length?Math.round(a.reduce((t,x)=>t+x,0)/a.length):0;
+    const avgMo=avg(done.map(v=>v.mo)), avgN=avg(done.map(v=>v.n));
+    const pace=done.length?Math.round(avgMo*60/1024):null;
+    const hits=done.filter(v=>v.ll).length;
+    const rows=l.slice(0,10).map((v,i)=>{
+      const pct=v.lim?Math.min(100,v.mo/v.lim*100):0;
+      const d=new Date(v.a);
+      const lab=(new Date().toDateString()===d.toDateString()?"Today":d.toLocaleDateString([], {weekday:"short",day:"numeric"}))+" "+hm(v.a);
+      const hit=v.ll?`<b style="color:var(--red)">Limit hit after ${dur(new Date(v.ll)-d)}</b>`:(i===0?"In progress":"Under the limit");
+      return `<div class="voy"><div class="vt"><span><b>${esc(lab)}</b> · ${v.n} phone${v.n===1?"":"s"}</span><span>${(v.mo||0).toLocaleString("en-US")} / ${(v.lim||0).toLocaleString("en-US")} MB</span></div>
+        <div class="b"><i style="width:${pct}%;background:${v.ll?"var(--red)":pct>80?"var(--warn)":"var(--ok)"}"></i></div><small>${hit}</small></div>`;}).join("");
+    return `<h3>Trip history</h3>
+      <div class="figs">
+        <div class="fig"><span>Avg per trip</span><b>${done.length?avgMo.toLocaleString("en-US"):"–"}</b><span>MB</span></div>
+        <div class="fig"><span>Avg phones</span><b>${done.length?avgN:"–"}</b><span>per trip</span></div>
+        <div class="fig"><span>Month pace</span><b style="color:${pace>90?"var(--red)":pace>75?"var(--warn)":"inherit"}">${pace??"–"}</b><span>${pace!=null?"GB if every trip is like this":"after the first full trip"}</span></div>
+      </div>
+      <p class="note" style="margin:0">${done.length} finished trip${done.length===1?"":"s"} recorded${done.length?` · limit hit on ${hits}`:""}.</p>
+      <div class="liste">${rows}</div>`;
+  }
+  function termOut(nom){
+    const l=(data.cmd||[]).filter(x=>x.r===nom&&x.a==="commande").slice(0,3);
+    if(!l.length) return `<p class="note" style="margin:6px 0 0">Runs on the bus within 30 seconds. The answer shows here.</p>`;
+    return l.map(x=>`<div class="out"><div class="oh"><code>${esc(x.t||"")}</code><span>${x.x?"Cancelled":x.res!=null?"Done "+esc(hm(x.rl)):x.f?"Running…":(Date.now()-new Date(x.c))>3600000?"Expired":`Waiting for the bus… <button class="btn mini" data-cancel="${x.id}">Cancel</button>`}</span></div>${x.res!=null?`<pre>${esc(String(x.res).split("~n~").join("\n"))}</pre>`:""}</div>`).join("");
+  }
+  function tabs(){
+    $("tabs").innerHTML=CARS.map(n=>{const c=(data?.cars||[]).find(x=>x.nom===n);
+      return `<button role="tab" aria-selected="${n===tab}" data-tab="${n}"><i class="${isOn(c)?"on":""}"></i>${n}</button>`;}).join("");
+  }
+  $("tabs").addEventListener("click",e=>{const b=e.target.closest("[data-tab]"); if(!b) return; tab=b.dataset.tab; try{localStorage.setItem("hq-tab",tab)}catch(_){} render();});
+
+  function msg(t,err){ $("msg").innerHTML=t?`<div class="alerte ${err?"err":""}">${t}</div>`:""; }
+  const ago=t=>{ if(!t) return "never"; const s=(Date.now()-new Date(t))/1000; if(s<90) return Math.round(s)+" s ago"; if(s<5400) return Math.round(s/60)+" min ago"; if(s<172800) return Math.round(s/3600)+" h ago"; return Math.round(s/86400)+" days ago"; };
+  const mb=o=>(o/1048576).toFixed(o<10485760?1:0)+" MB";
+
+  function render(){
+    if(!data) return;
+    tabs();
+    $("bus").innerHTML=[tab].map(nom=>{
+      const c=(data.cars||[]).find(x=>x.nom===nom)||{nom};
+      const online=isOn(c);
+      const apps=(data.app||[]).filter(a=>a.r===nom && online);
+      const bl=(data.bloq||[]).filter(b=>b.r===nom);
+      const tripPct=c.lim?Math.min(100,(c.trip||0)/c.lim*100):0;
+      const moPct=Math.min(100,(c.mois||0)/102400*100);
+      const gPct=c.gardeMo?c.gardeMo/102400*100:85;
+      const A=role==='admin';
+      const opt=(list,v)=>list.map(s=>`<option value="${s}" ${s===v?"selected":""}>${lbl(s)}</option>`).join("");
+      return `<section class="bus">
+        <div class="top"><h2>${nom}</h2><span class="etat ${online?"on":"off"}"><i></i>${online?"Online":"Offline · last seen "+esc(ago(c.vu))}</span></div>
+        ${A&&c.garde?`<div class="garde">Safe mode: past ${Math.round((c.gardeMo||87040)/1024)} GB this month. Trip limit 1,000 MB and 128 kbps after it, until next month.</div>`:""}
+        ${A?histoire(nom):""}
+        <div class="figs">
+          <div class="fig"><span>Phones online</span><b>${online?apps.length:"–"}</b></div>
+          <div class="fig"><span>This trip</span><b>${(c.trip||0).toLocaleString("en-US")}</b><span>MB</span></div>
+          ${A?`<div class="fig"><span>This month</span><b>${((c.mois||0)/1024).toFixed(1)}</b><span>GB</span></div>`:`<div class="fig"><span>Left this trip</span><b>${Math.max(0,(c.lim||0)-(c.trip||0)).toLocaleString("en-US")}</b><span>MB</span></div>`}
+        </div>
+        <div class="barre"><div class="t"><span>Trip data</span><span>${(c.trip||0).toLocaleString("en-US")} / ${(c.lim||0).toLocaleString("en-US")} MB</span></div>
+          <div class="b"><i style="width:${tripPct}%;background:${tripPct>=100?"var(--red)":tripPct>80?"var(--warn)":"var(--ok)"}"></i></div></div>
+        ${A?`<div class="barre"><div class="t"><span>Month data (Starlink 100 GB)</span><span>guard at ${Math.round(gPct)} GB</span></div>
+          <div class="b"><i style="width:${moPct}%;background:${moPct>=gPct?"var(--red)":moPct>70?"var(--warn)":"var(--ind)"}"></i><em style="left:${gPct}%"></em></div></div>`:""}
+
+        <div class="ligne"><h3>Phones on the WiFi</h3><button class="btn r" data-act="voyage" data-r="${nom}" ${online?"":"title='Runs when the bus comes online'"}>Start new trip</button></div>
+        <div class="liste">${!online?`<div class="vide">Bus is offline. The list shows when it's back.</div>`:apps.length?apps.map(a=>`
+          <div class="tel"><div><b>${esc(a.mac)}</b><small>${esc(mb(a.o||0))} used · on for ${esc(a.d||"?")} · ${esc(a.ip||"")}</small></div>
+          <div class="act"><button class="btn" data-act="couper" data-r="${nom}" data-mac="${esc(a.mac)}">Kick</button><button class="btn r" data-act="bloquer" data-r="${nom}" data-mac="${esc(a.mac)}">Block</button></div></div>`).join(""):`<div class="vide">No phones logged in right now.</div>`}</div>
+        ${bl.length?`<h3>Blocked</h3><div class="liste">${bl.map(b=>`<div class="tel bloq"><div><b>${esc(b.mac)}</b></div><div class="act"><button class="btn" data-act="debloquer" data-r="${nom}" data-mac="${esc(b.mac)}">Unblock</button></div></div>`).join("")}</div>`:""}
+
+        ${A?`        ${voyages(nom)}
+
+        <h3>Router controls</h3>
+        <div class="ctrl">
+          <button class="btn" data-act="maj" data-r="${nom}">Update router</button>
+          <button class="btn" data-act="pages" data-r="${nom}">Download new pages</button>
+          <button class="btn" data-act="retirer_pass" data-r="${nom}">Remove my Mac's pass</button>
+          <button class="btn r" data-act="redemarrer" data-r="${nom}">Restart router</button>
+        </div>
+        <div class="term">
+          <label for="c-${nom}">Run a MikroTik command</label>
+          <div class="tl2"><input id="c-${nom}" placeholder="/ip hotspot active print" autocomplete="off" spellcheck="false"><button class="btn p" data-cmd="${nom}">Run</button></div>
+          ${termOut(nom)}
+        </div>
+
+        <h3>Settings</h3>
+        <div class="reg">
+          <div><label for="v-${nom}">Whole bus speed</label><select id="v-${nom}">${opt(SPEEDS,c.vmax)}</select></div>
+          <div><label for="l-${nom}">Trip limit (MB)</label><input id="l-${nom}" type="number" min="200" max="5000" step="50" value="${c.lim||1600}"></div>
+          <div><label for="a-${nom}">Speed after limit</label><select id="a-${nom}">${opt(AFTER,c.apres)}</select></div>
+        </div>
+        <div class="ligne"><span class="note">Each phone: 2 Mbps. Shares: 150 / 100 / 70 / 50 / 35 MB by number of phones.</span><button class="btn p" data-save="${nom}">Save ${nom}</button></div>
+`:""}
+      </section>`;}).join("");
+    $("equipe").style.display=role==="admin"?"block":"none";
+    if(role==="admin"){ const ml=data.membres||[];
+      $("mlist").innerHTML=`<div class="liste">${ml.map(m=>`<div class="tel"><div><b style="font-family:inherit">${esc(m.nom||m.email)}</b><small>${esc(m.email)} · ${m.role==="admin"?"Admin":"Trainee"}${m.actif?"":" · <span style='color:var(--red)'>removed</span>"}</small></div>
+        <div class="act">${m.email===(moi&&moi.email||"").toLowerCase()?"<small>You</small>":m.actif?`<button class="btn r" data-mem="${esc(m.email)}" data-role="${m.role}" data-on="0">Remove</button>`:`<button class="btn" data-mem="${esc(m.email)}" data-role="${m.role}" data-on="1">Restore</button>`}</div></div>`).join("")}</div>`; }
+    const cm=data.cmd||[];
+    const nomA={couper:"Kick",bloquer:"Block",debloquer:"Unblock",voyage:"New trip",maj:"Update router",pages:"New pages",redemarrer:"Restart",retirer_pass:"Remove Mac pass",commande:"Command"};
+    $("cmds").className=cm.length?"":"vide";
+    $("cmds").innerHTML=cm.length?`<table><thead><tr><th>Bus</th><th>Action</th><th>By</th><th>Status</th></tr></thead><tbody>${cm.map(x=>`<tr><td>${esc(x.r)}</td><td>${esc(nomA[x.a]||x.a)}</td><td style="font-size:12px">${esc((x.par||"Claude HQ").split("@")[0])}${x.mac?`<br><span style="font-family:ui-monospace,Menlo,monospace">${esc(x.mac)}</span>`:""}</td><td>${x.x?`<span style="color:var(--mut);font-weight:700">Cancelled</span>`:x.f?`<span style="color:var(--ok);font-weight:700">Done</span>`:(Date.now()-new Date(x.c))>3600000?"Expired":`<span style="color:var(--warn);font-weight:700">Waiting</span> <button class="btn mini" data-cancel="${x.id}">Cancel</button>`}</td></tr>`).join("")}</tbody></table>`:"No commands yet.";
+    if(cacheTime){ $("majTxt").textContent="Saved copy from "+hm(cacheTime); $("maj").classList.remove("live"); }
+    else { $("majTxt").textContent="Updated "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}); $("maj").classList.add("live"); }
+  }
+
+  async function charger(){
+    if(busy||!unlocked) return; busy=true;
+    try{ const d=await rpc("hq_donnees"); if(!d||!d.role){ fermer("Your access was removed."); return; }
+      data=d; role=d.role; cacheTime=null; lastOk=Date.now(); try{ localStorage.setItem('hq-data',JSON.stringify({t:Date.now(),d:data})); }catch(_){}
+      const ae=document.activeElement; if(!(ae&&ae.closest&&(ae.closest('.reg')||ae.closest('.term')))){ msg(""); render(); } }
+    catch(e){ $("maj").classList.remove("live"); $("majTxt").textContent="Couldn't load";
+      if(/JWT|session|auth/i.test(e.message)){ fermer("Please log in again."); return; }
+      if(data){ if(!cacheTime) cacheTime=lastOk; render(); msg("No connection right now. Showing the last saved copy"+(cacheTime?" from "+hm(cacheTime):"")+". Buttons need internet.",true); }
+      else msg("Couldn't load: "+esc(e.message)+". Check your internet, then press Refresh.",true); }
+    finally{ busy=false; }
+  }
+
+  document.addEventListener("click",async ev=>{
+    const cx=ev.target.closest("[data-cancel]");
+    if(cx){ const id=parseInt(cx.dataset.cancel,10); if(!(id>0)) return;
+      if(!cx.dataset.ok){ cx.dataset.ok="1"; cx.textContent="Tap again"; setTimeout(()=>{delete cx.dataset.ok; cx.textContent="Cancel";},4000); return; }
+      cx.disabled=true; cx.textContent="Cancelling…";
+      try{ await rpc("hq_annuler",{p_id:id}); await charger(); }
+      catch(e){ msg(/trop tard/.test(e?.message||"")?"Too late: the bus already picked it up.":"That didn't go through: "+esc(e?.message||e),true); await charger(); }
+      return; }
+    const b=ev.target.closest("[data-act]"), s=ev.target.closest("[data-save]"), cm=ev.target.closest("[data-cmd]");
+    if(cm){
+      const r=cm.dataset.cmd; if(!CARS.includes(r)) return;
+      const t=$("c-"+r).value.trim(); if(!t) return;
+      if(t.length>500){ msg("Command too long.",true); return; }
+      cm.disabled=true; cm.textContent="Sending…";
+      try{ await rpc("hq_commande",{p_routeur:r,p_texte:t}); $("c-"+r).value=""; await charger(); }
+      catch(e){ msg("That didn't go through: "+esc(e?.message||e),true); cm.disabled=false; cm.textContent="Run"; }
+      return;
+    }
+    if(!b&&!s) return;
+    try{
+      if(b){
+        const r=b.dataset.r, a=b.dataset.act, mac=(b.dataset.mac||"").toUpperCase();
+        if(!CARS.includes(r)) return;
+        const NOMAC=["voyage","maj","pages","redemarrer","retirer_pass"];
+        if(!NOMAC.includes(a) && !MACRE.test(mac)) return;
+        const CONF={voyage:"Tap again: everyone restarts",redemarrer:"Tap again: WiFi off ~1 min",maj:"Tap again to update"};
+        if(CONF[a] && !b.dataset.ok){ const old=b.textContent; b.dataset.ok="1"; b.textContent=CONF[a]; setTimeout(()=>{delete b.dataset.ok;b.textContent=old;},4000); return; }
+        b.disabled=true; b.textContent="Sending…";
+        await rpc("hq_action",{p_routeur:r,p_action:a,p_mac:NOMAC.includes(a)?null:mac}); await charger();
+      } else {
+        const r=s.dataset.save; if(!CARS.includes(r)) return;
+        const v=$("v-"+r).value, a=$("a-"+r).value, l=Math.round(+$("l-"+r).value);
+        if(!SPEEDS.includes(v)||!AFTER.includes(a)||!(l>=200&&l<=5000)){ msg("Trip limit must be between 200 and 5,000 MB.",true); return; }
+        s.disabled=true; s.textContent="Saving…";
+        await rpc("hq_reglages_maj",{p_routeur:r,p_vmax:v,p_lim:l,p_apres:a});
+        await charger(); msg(`Saved ${r}. The bus applies it within 1 minute.`);
+      }
+    }catch(e){ msg("That didn't go through: "+esc(e?.message||e?.code||e),true); await charger(); }
+  });
+  $("refresh").onclick=charger;
+  document.addEventListener("click",async e=>{ const b=e.target.closest("[data-mem]"); if(!b) return;
+    if(b.dataset.on==="0" && !b.dataset.ok){ b.dataset.ok="1"; b.textContent="Tap again"; setTimeout(()=>{delete b.dataset.ok;b.textContent="Remove";},4000); return; }
+    try{ await rpc("hq_membre",{p_email:b.dataset.mem,p_role:b.dataset.role,p_actif:b.dataset.on==="1"}); await charger(); }catch(err){ msg(esc(err.message),true); } });
+  $("mAdd").onclick=async()=>{ const em=$("mEmail").value.trim(), nm=$("mNom").value.trim(), ro=$("mRole").value;
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ msg("Enter a valid email.",true); return; }
+    try{ await rpc("hq_membre",{p_email:em,p_role:ro,p_nom:nm||null,p_actif:true}); $("mEmail").value=""; $("mNom").value=""; msg("Added. Send them the link: they tap \"Create your account\" with "+esc(em)+"."); await charger(); }catch(err){ msg(esc(err.message),true); } };
+
+  (async()=>{
+    const {data:{session}}=await SB.auth.getSession();
+    if(session) await apresLogin(); else fermer();
+    setInterval(()=>{ if(!document.hidden) charger(); },20000);
+  })();
+  let resetMode=false;
+  SB.auth.onAuthStateChange((ev)=>{ if(ev==="PASSWORD_RECOVERY"){ resetMode=true; fermer(); $("gTxt").textContent="Choose a new password (8+ characters)."; $("gEmail").style.display="none"; $("gBtn").textContent="Save new password"; } });
+  const _go=gateGo;
+  document.getElementById("gBtn").onclick=async()=>{ if(!resetMode) return _go();
+    const pw=$("gPass").value; if(pw.length<8){ $("gErr").textContent="At least 8 characters."; return; }
+    const {error}=await SB.auth.updateUser({password:pw}); if(error){ $("gErr").textContent=error.message; return; }
+    resetMode=false; $("gEmail").style.display="block"; $("gBtn").textContent="Log in"; await apresLogin(); };
+}
+</script>
+</body>
+</html>
